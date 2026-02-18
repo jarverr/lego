@@ -24,7 +24,7 @@ FONT = {
     " ": ["0","0","0","0","0","0","0"],
 }
 
-def render_text(text, spacing=1):
+def render_text(text, spacing=0):
     rows = [""] * 7
     for ch in text:
         if ch not in FONT:
@@ -41,11 +41,10 @@ def sunday_on_or_before(d):
     delta = (d.weekday() + 1) % 7
     return d - timedelta(days=delta)
 
-def build_year_grid(year):
+def build_year_grid(year, cols=53):
     jan1 = date(year, 1, 1)
     start = sunday_on_or_before(jan1)
-    # 52 weeks columns (GitHub shows 52/53; we stick to 52 for message)
-    cols = 52
+    # 53 weeks to maximize horizontal space (GitHub can show 53)
     grid_dates = [[None for _ in range(cols)] for _ in range(7)]
     for col in range(cols):
         for row in range(7):
@@ -54,8 +53,8 @@ def build_year_grid(year):
                 grid_dates[row][col] = day
     return grid_dates
 
-def overlay_message(grid_dates, message, top_row=0):
-    msg_grid, width = render_text(message)
+def overlay_message(grid_dates, message, top_row=0, spacing=0):
+    msg_grid, width = render_text(message, spacing=spacing)
     cols = len(grid_dates[0])
     if width > cols:
         raise ValueError("Message too long for 52-week grid.")
@@ -86,10 +85,18 @@ def git_commit(repo, day, msg):
 
 def main():
     if len(sys.argv) < 2:
-        print("Usage: python heatmap_message.py /path/to/repo")
+        print("Usage: python heatmap_message.py /path/to/repo [--from YEAR]")
         sys.exit(1)
 
     repo = sys.argv[1]
+    start_year = None
+    if "--from" in sys.argv:
+        idx = sys.argv.index("--from")
+        try:
+            start_year = int(sys.argv[idx + 1])
+        except (IndexError, ValueError):
+            print("--from requires a year, e.g. --from 2025")
+            sys.exit(1)
     # Configure your messages here
     plan = {
         2024: "SHIP FAST",
@@ -98,8 +105,10 @@ def main():
     }
 
     for year, msg in plan.items():
+        if start_year and year < start_year:
+            continue
         grid_dates = build_year_grid(year)
-        days = overlay_message(grid_dates, msg.upper())
+        days = overlay_message(grid_dates, msg.upper(), spacing=0)
         print(f"{year}: {msg} -> {len(days)} commits")
         for day in days:
             git_commit(repo, day, msg)
